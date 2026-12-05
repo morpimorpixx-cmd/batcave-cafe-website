@@ -5,7 +5,7 @@ require __DIR__ . '/../lib/bootstrap.php';
 
 $name = db_name();
 if (!preg_match('/^\w+$/', $name)) exit("Invalid database name\n");
-$root = new mysqli('localhost', getenv('BATCAFE_DB_USER') ?: 'root', getenv('BATCAFE_DB_PASS') ?: '');
+$root = db_connect();
 $root->query("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
 
 $db = db();

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: batcave-cafe
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /contact.php
+    envVars:
+      - key: BATCAFE_DB_HOST
+        sync: false
+      - key: BATCAFE_DB_PORT
+        value: "4000"
+      - key: BATCAFE_DB_USER
+        sync: false
+      - key: BATCAFE_DB_PASS
+        sync: false
+      - key: BATCAFE_DB
+        value: menu_db

@@ -7,7 +7,9 @@ ini_set('log_errors', '1');
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/']);
+    // Hosts such as Render end HTTPS at a proxy and report it in this header.
+    $https = !empty($_SERVER['HTTPS']) || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/', 'secure' => $https]);
     session_start();
 }
 
@@ -37,13 +39,22 @@ function base_url(string $path = ''): string {
 
 function db_name(): string { return getenv('BATCAFE_DB') ?: 'menu_db'; }
 
+// Defaults suit XAMPP. A hosted database is set with BATCAFE_DB_* environment variables;
+// setting BATCAFE_DB_CA (path to a CA bundle) turns on a verified TLS connection.
+function db_connect(?string $database = null): mysqli {
+    $con = mysqli_init();
+    $ca = getenv('BATCAFE_DB_CA') ?: null;
+    if ($ca) $con->ssl_set(null, null, $ca, null, null);
+    $port = getenv('BATCAFE_DB_PORT');
+    $con->real_connect(getenv('BATCAFE_DB_HOST') ?: 'localhost', getenv('BATCAFE_DB_USER') ?: 'root', getenv('BATCAFE_DB_PASS') ?: '',
+        $database, $port ? (int) $port : null, null, $ca ? MYSQLI_CLIENT_SSL : 0);
+    $con->set_charset('utf8mb4');
+    $con->query("SET time_zone = '+08:00'");
+    return $con;
+}
 function db(): mysqli {
     static $con = null;
-    if ($con === null) {
-        $con = new mysqli('localhost', getenv('BATCAFE_DB_USER') ?: 'root', getenv('BATCAFE_DB_PASS') ?: '', db_name());
-        $con->set_charset('utf8mb4');
-    }
-    return $con;
+    return $con ??= db_connect(db_name());
 }
 
 // Prepared query. Returns mysqli_result for SELECT, otherwise the statement.
@@ -99,14 +110,23 @@ function require_role(string $min): array {
     return $user;
 }
 
+// Behind a hosting proxy (TRUST_PROXY=1) the visitor's address is in a header.
+function client_ip(): string {
+    if (getenv('TRUST_PROXY') && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        return substr(trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]), 0, 45);
+    }
+    return $_SERVER['REMOTE_ADDR'] ?? '';
+}
 // Checks a password and signs in. Staff and customer sign-ins accept only their own accounts.
 // Five wrong tries for one name from one address block it for 15 minutes.
 function attempt_login(string $username, string $password, bool $staffPortal): string {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-    $key = hash('sha256', strtolower($username) . '|' . $ip);
+    $ip = client_ip();
+    $key = hash('sha256', strtolower($username));
     q('DELETE FROM login_attempts WHERE at < NOW() - INTERVAL 15 MINUTE');
-    $tries = row('SELECT SUM(k = ?) mine, COUNT(*) total FROM login_attempts WHERE ip = ?', [$key, $ip]);
-    if ($tries['mine'] >= 5 || $tries['total'] >= 30) return 'Too many attempts. Wait 15 minutes and try again.';
+    // The per-name cap still holds if someone fakes their address.
+    $tries = row('SELECT COALESCE(SUM(k = ? AND ip = ?), 0) mine, COALESCE(SUM(k = ?), 0) named, COALESCE(SUM(ip = ?), 0) address FROM login_attempts',
+        [$key, $ip, $key, $ip]);
+    if ($tries['mine'] >= 5 || $tries['named'] >= 20 || $tries['address'] >= 30) return 'Too many attempts. Wait 15 minutes and try again.';
 
     $u = row('SELECT id, username, password, role, active FROM users WHERE username = ?', [$username]);
     $legacy = $u && strlen($u['password']) === 32 && hash_equals($u['password'], md5($password));
@@ -119,7 +139,7 @@ function attempt_login(string $username, string $password, bool $staffPortal): s
     if ($legacy || password_needs_rehash($u['password'], PASSWORD_DEFAULT)) {
         q('UPDATE users SET password = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $u['id']]);
     }
-    q('DELETE FROM login_attempts WHERE k = ?', [$key]);
+    q('DELETE FROM login_attempts WHERE k = ? AND ip = ?', [$key, $ip]);
     session_regenerate_id(true);
     $_SESSION = ['user_id' => $u['id'], 'username' => $u['username']];
     return '';

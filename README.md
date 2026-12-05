@@ -69,6 +69,23 @@ Forgot the super admin password? Run `database\make_superadmin.php --reset`.
 - Payments are confirmed by staff by hand. There is no online payment gateway, so check each GCash or card reference before marking it paid.
 - No email is sent. Password resets are done by an admin.
 
-## Before putting it online
+## Put it online with Render
 
-This setup is for a local computer. For a public server, use HTTPS, give the database user a password (set `BATCAFE_DB_USER` and `BATCAFE_DB_PASS`), and confirm that `/lib`, `/database` and `/.git` cannot be opened in a browser.
+Render runs the site from the `Dockerfile`. It has no free MySQL, so use a hosted one such as [TiDB Cloud Starter](https://www.pingcap.com/tidb-cloud-starter/).
+
+1. Create the database cluster and note its host, port, user and password.
+2. In Render choose **New > Blueprint**, connect this repository, and enter `BATCAFE_DB_HOST`, `BATCAFE_DB_USER` and `BATCAFE_DB_PASS` when asked.
+3. When the deploy finishes, the tables and menu exist. Create the super admin from your own computer (free Render services have no shell), in PowerShell in the project folder:
+
+   ```powershell
+   $env:BATCAFE_DB_HOST="your-host"; $env:BATCAFE_DB_PORT="4000"; $env:BATCAFE_DB_USER="your-user"
+   $env:BATCAFE_DB_PASS=Read-Host "Database password"
+   $env:BATCAFE_DB_CA="C:\xampp\apache\bin\curl-ca-bundle.crt"
+   C:\xampp\php\php.exe database\make_superadmin.php myadmin
+   ```
+
+   Close that window afterwards so the settings do not apply to your local copy.
+
+Limits of the free plan: the site sleeps when idle and takes a while to wake, and **uploaded menu photos are lost** on every restart or redeploy. Add new photos to the `asset` folder in the repository, or use a paid disk.
+
+Never put the database password in the repository.

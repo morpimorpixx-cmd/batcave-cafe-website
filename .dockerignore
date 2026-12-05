@@ -1,0 +1,8 @@
+.git
+.claude
+.impeccable
+*.sql
+.html(ignore files)
+uploads/*
+!uploads/.htaccess
+.env

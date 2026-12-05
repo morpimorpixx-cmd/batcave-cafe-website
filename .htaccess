@@ -3,3 +3,5 @@ Options -Indexes
 RedirectMatch 404 /(lib|database|partials)(/|$)
 RedirectMatch 404 \.(sql|md|txt|log)$
 RedirectMatch 404 /router\.php$
+RedirectMatch 404 /\.
+RedirectMatch 404 /(docker(/|$)|Dockerfile$|render\.yaml$)
