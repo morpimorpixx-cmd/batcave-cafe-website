@@ -1,0 +1,12 @@
+# local tool settings
+.claude/
+.impeccable/
+# database dumps hold names and phone numbers
+*.sql
+# uploaded photos
+uploads/*
+!uploads/.htaccess
+# old drafts
+.html(ignore files)/
+*.log
+.env

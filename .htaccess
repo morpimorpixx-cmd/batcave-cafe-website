@@ -1,0 +1,5 @@
+# Same protection when served by Apache (XAMPP htdocs).
+Options -Indexes
+RedirectMatch 404 /(lib|database|partials)(/|$)
+RedirectMatch 404 \.(sql|md|txt|log)$
+RedirectMatch 404 /router\.php$
